@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>8 Ball Fishing</title>
+<meta name="theme-color" content="#090a14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="8 Ball Fishing">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+/* VOICE: a seasoned guide with a sense of humour — direct, practical
+   IDEA: the Magic-8-Ball-style fortune teller: shake it, it tells you if they're biting
+   PICTURE: a glossy 8-ball whose blue answer die shows the bite score, ringed by a score arc
+   COLOUR+TYPE: 8-ball black, answer-window indigo, white; mint/lime/amber score scale; Barlow Condensed + Barlow
+   LAYOUT: phone-first app, sticky header, bottom tab bar, one column of cards */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f3f9,#090a14);--card:light-dark(#ffffff,#12142a);--line:light-dark(#dcdfee,#24284a);
+--ink:light-dark(#0b0d1a,#eef0ff);--mute:light-dark(#5a6080,#9aa0c4);--acc:light-dark(#3442e0,#6b7bff);
+--red:#ff4d5e;--x:light-dark(#0f9d63,#34d399);--g:light-dark(#5a9e1f,#a3d65c);--f:light-dark(#c47f0a,#f5b83d);--p:light-dark(#8a8fa8,#5a5f80);
+--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h2{font-size:22px;margin:0 0 10px}h3{font-size:18px;margin:0 0 6px}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{position:sticky;top:0;z-index:500;background:var(--bg);padding:calc(var(--safe-t) + 8px) 14px 8px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+header .brand{font-family:"Barlow Condensed";font-size:23px;letter-spacing:.2px;font-weight:700;margin-right:auto;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ib{min-width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;justify-content:center;padding:0 10px;gap:6px}
+.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sel{height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 10px;max-width:46vw}
+main{max-width:760px;margin:0 auto;padding:12px 14px calc(96px + var(--safe-b))}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.mute{color:var(--mute)}.small{font-size:14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.chip{flex:none;min-height:44px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);text-align:center;line-height:1.1}
+.chip b{display:block;font-family:"Barlow Condensed";font-size:17px}.chip span{font-size:13px;color:var(--mute)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chip.on span{color:inherit;opacity:.8}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;text-align:center;background:radial-gradient(120% 80% at 50% 0%,light-dark(#e3e6ff,#1b2060),var(--card) 72%)}
+.ball{width:min(70vw,250px);display:block;margin:2px auto 6px;cursor:pointer}
+.die{animation:rise .9s cubic-bezier(.2,.8,.2,1) both;transform-origin:120px 124px}
+@keyframes rise{from{opacity:0;transform:translateY(12px) scale(.85) rotate(-8deg)}to{opacity:1;transform:none}}
+.ans{font-family:"Barlow Condensed";font-size:32px;font-weight:700;line-height:1.05}
+.hero .lab{font-family:"Barlow Condensed";font-size:22px;font-weight:700}
+.btn{min-height:44px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);padding:10px 16px;font-weight:600}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.acc{background:var(--acc);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.windows{display:grid;gap:8px}
+.win{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.win .num{font-size:24px;white-space:nowrap}.win .sc{margin-left:auto;font-family:"Barlow Condensed";font-size:24px;font-weight:700;white-space:nowrap}
+.bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:2px;height:150px;align-items:end;position:relative}
+.bar{border:0;padding:0;border-radius:4px 4px 1px 1px;min-height:4px;width:100%}
+.bar.sel{outline:2px solid var(--ink);outline-offset:1px}
+.l-x{background:var(--x)}.l-g{background:var(--g)}.l-f{background:var(--f)}.l-p{background:var(--p)}
+.t-x{color:var(--x)}.t-g{color:var(--g)}.t-f{color:var(--f)}.t-p{color:var(--mute)}
+.axis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));font-size:13px;color:var(--mute);margin-top:4px}
+.sol{position:relative;height:18px;margin-top:6px;border-radius:4px;background:var(--bg)}
+.sol i{position:absolute;top:0;bottom:0;border-radius:4px}.sol .mj{background:var(--acc);opacity:.85}.sol .mn{background:var(--acc);opacity:.4}
+.now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--red);border-radius:2px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.tile{background:var(--bg);border-radius:12px;padding:10px 12px}
+.tile .k{font-size:13px;color:var(--mute)}.tile .v{font-family:"Barlow Condensed";font-size:24px;font-weight:700;white-space:nowrap}.tile .s{font-size:13px;color:var(--mute)}
+ul.tips{margin:0;padding-left:18px}ul.tips li{margin:6px 0}
+.detail{margin-top:12px;padding:12px;border-radius:12px;background:var(--bg);font-size:15px}
+.meter{display:grid;grid-template-columns:7.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+.meter .tr{height:8px;border-radius:4px;background:var(--line)}.meter .tr i{display:block;height:100%;border-radius:4px;background:var(--acc)}
+table{width:100%;border-collapse:collapse}
+.mx{overflow-x:auto}.mx table{min-width:520px}.mx th,.mx td{padding:6px 4px;text-align:center;font-size:14px}.mx th:first-child,.mx td:first-child{text-align:left;position:sticky;left:0;background:var(--card);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell{display:inline-block;min-width:40px;padding:6px 0;border-radius:8px;font-family:"Barlow Condensed";font-weight:700;font-size:18px;border:0;color:#0b0d1a}
+#map{height:min(55vh,460px);border-radius:14px;overflow:hidden;background:var(--bg)}
+.spot{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.spot:first-child{border-top:0}.spot .nm{font-weight:600}.spot .grow{flex:1}
+.pill{font-size:12px;padding:2px 8px;border-radius:999px;background:var(--bg);color:var(--mute);white-space:nowrap}
+label.f{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input.t,select.t,textarea.t{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:8px 12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.outfit h3{margin-top:12px}.it{display:flex;gap:10px;padding:6px 0;border-top:1px dashed var(--line)}.it b{flex:none;min-width:9em}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;border-top:1px solid var(--line)}.chk input{width:22px;height:22px;accent-color:var(--acc)}
+.chk.done span{text-decoration:line-through;color:var(--mute)}
+.warn{background:var(--red);color:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:600;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:var(--safe-b)}
+nav button{background:none;border:0;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--mute)}
+nav button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}nav button.on{color:var(--ink);font-weight:600}nav button.on svg{color:var(--acc)}
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink);width:min(92vw,460px);padding:18px}
+dialog::backdrop{background:#0008}
+.toast{position:fixed;left:50%;bottom:calc(76px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:900;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.empty{text-align:center;padding:28px 10px}
+.res button{display:block;width:100%;text-align:left;background:var(--bg);border:0;border-radius:10px;padding:10px;margin-top:6px}
+.leaflet-container{font:inherit}
+footer{font-size:13px;color:var(--mute);text-align:center;padding:10px}
+footer a{color:inherit}
+@media(max-width:520px){header .brand span{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><defs><radialGradient id="m8" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#4a4f66"/><stop offset=".4" stop-color="#15172a"/><stop offset="1" stop-color="#000"/></radialGradient></defs><circle cx="16" cy="16" r="15" fill="url(#m8)" stroke="currentColor" stroke-opacity=".2"/><circle cx="16" cy="14" r="7.2" fill="#fff"/><circle cx="16" cy="11.7" r="2.1" fill="none" stroke="#0b0d1a" stroke-width="1.7"/><circle cx="16" cy="16.1" r="2.6" fill="none" stroke="#0b0d1a" stroke-width="1.7"/></svg><span>8 Ball Fishing</span></div>
+  <select id="spotSel" class="sel" aria-label="Active spot"></select>
+  <select id="spSel" class="sel" aria-label="Target species"></select>
+  <button class="ib" id="setBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</header>
+
+<main>
+  <section class="view on" id="v-bite"><div id="biteBody"></div></section>
+  <section class="view" id="v-plan"><div id="planBody"></div></section>
+  <section class="view" id="v-spots">
+    <div class="card">
+      <h2>Your fishing spots</h2>
+      <p class="mute small" style="margin:0 0 10px">Tap the map to drop a pin on the exact water you fish, or search a lake, river or inlet by name.</p>
+      <div class="row" style="margin-bottom:10px"><input id="q" class="t" style="flex:1" placeholder="Search a place, lake or town" aria-label="Search places"><button class="btn" id="qBtn">Search</button><button class="btn acc" id="gpsBtn">Use GPS</button></div>
+      <div class="res" id="qRes"></div>
+      <div id="map" style="margin-top:10px"></div>
+    </div>
+    <div class="card"><h2>Saved spots</h2><div id="spotList"></div></div>
+  </section>
+  <section class="view" id="v-prep"><div id="prepBody"></div></section>
+  <section class="view" id="v-log"><div id="logBody"></div></section>
+  <footer>Weather &amp; marine: <a href="https://open-meteo.com">Open-Meteo</a> · Tides: <a href="https://tidesandcurrents.noaa.gov">NOAA</a> · Sun &amp; moon calculated on your phone · Satellite: Esri</footer>
+</main>
+
+<nav id="nav">
+  <button data-v="bite" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10.5" r="3.6"/><path d="M12 9v1.5l1 1"/></svg>Bite</button>
+  <button data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h3"/></svg>Plan</button>
+  <button data-v="spots"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>Spots</button>
+  <button data-v="prep"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.5 4 6l1.8 4L8 9.2V20.5h8V9.2l2.2.8L20 6l-5-2.5a3 3 0 0 1-6 0z"/></svg>Prep</button>
+  <button data-v="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 12c-1.9 3.3-4.6 5-7.4 5-2.4 0-4.3-1.6-5.1-5 .8-3.4 2.7-5 5.1-5 2.8 0 5.5 1.7 7.4 5z"/><path d="m16 12 4.5-3.5v7z"/><circle cx="7" cy="11" r=".6" fill="currentColor"/></svg>Log</button>
+</nav>
+
+<dialog id="spotDlg"><form method="dialog" id="spotForm">
+  <h2 id="spotDlgT">New spot</h2>
+  <label class="f" for="sName">Name</label><input id="sName" class="t" required maxlength="40" placeholder="e.g. North cove docks">
+  <label class="f">Water type</label>
+  <div class="row"><label class="chip"><input type="radio" name="wt" value="fresh" checked> Freshwater</label><label class="chip"><input type="radio" name="wt" value="salt"> Saltwater / tidal</label></div>
+  <p class="small mute" id="sCoord"></p>
+  <div class="row" style="justify-content:flex-end"><button type="button" class="btn alt" id="sDel" hidden>Delete</button><button type="button" class="btn alt" id="sCancel">Cancel</button><button class="btn" id="sSave">Save spot</button></div>
+</form></dialog>
+
+<dialog id="setDlg"><form method="dialog">
+  <h2>Settings</h2>
+  <label class="f">Units</label>
+  <div class="row"><label class="chip"><input type="radio" name="un" value="us"> °F · mph · inHg · ft</label><label class="chip"><input type="radio" name="un" value="si"> °C · km/h · hPa · m</label></div>
+  <label class="f" for="wOver">Measured water temperature at the active spot (optional, <span id="wUnit"></span>)</label>
+  <input id="wOver" class="t" type="number" step="0.1" inputmode="decimal" placeholder="Leave blank to use the estimate">
+  <p class="small mute">Freshwater temperature is estimated from the last 7 days of air temperature. If you measure it (fish finder, thermometer), enter it here for sharper predictions.</p>
+  <div class="row" style="justify-content:space-between"><button type="button" class="btn alt" id="clrCache">Reload all weather</button><button class="btn" id="setSave">Done</button></div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const S=Object.assign({spots:[],active:null,species:'any',units:'us',water:{},catches:[],checks:{},prep:{day:0,start:'06:00',dur:4,set:'shore'},day:0},LS.get('bw.state',{}));
+const save=()=>LS.set('bw.state',S);
+let cache=LS.get('bw.cache',{});
+const H=36e5,DAY=864e5,RAD=Math.PI/180;
+let toastT;const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2800)};
+
+/* ---------- species ---------- */
+const SP={
+ any:{n:'Any species',lo:12,hi:26,night:.3,tide:.6,lures:['Soft-plastic paddle tail on a jighead','Inline spinner','Live bait under a float'],shallow:'shallow cover, weed edges and points',deep:'drop-offs and the deepest nearby structure'},
+ lmb:{n:'Largemouth bass',lo:18,hi:27,night:.3,tide:.2,lures:['Texas-rigged worm','Spinnerbait','Topwater frog or popper','Squarebill crankbait','Wacky-rigged stick bait'],shallow:'grass lines, docks, laydowns and lily pads',deep:'ledges, brush piles and creek-channel bends'},
+ smb:{n:'Smallmouth bass',lo:15,hi:22,night:.2,tide:.1,lures:['Tube jig','Ned rig','Jerkbait','Drop shot'],shallow:'rocky points, gravel flats and current seams',deep:'rock humps and deep breaks'},
+ trout:{n:'Trout',lo:10,hi:18,night:.2,tide:.1,lures:['Small inline spinner','Nymph under an indicator','Trout magnet / micro jig','Powerbait or nightcrawler'],shallow:'riffles, tailouts and seams below fast water',deep:'deep pools and undercut banks with shade'},
+ walleye:{n:'Walleye',lo:13,hi:21,night:.9,tide:.2,lures:['Jig and minnow','Crankbait trolled along breaks','Bottom bouncer with crawler harness'],shallow:'windblown points and rocky shorelines at low light',deep:'mid-depth breaks, humps and mud flats'},
+ crappie:{n:'Crappie',lo:15,hi:22,night:.5,tide:.1,lures:['Small tube jig','Live minnow under a slip float','Curly-tail grub'],shallow:'brush, docks and standing timber',deep:'suspended over brush piles and channel edges'},
+ pan:{n:'Bluegill / panfish',lo:20,hi:27,night:.1,tide:.1,lures:['Small worm or cricket under a bobber','Tiny jig','Beetle spin'],shallow:'beds, weed edges and docks',deep:'weed lines in 6–12 ft'},
+ cat:{n:'Catfish',lo:21,hi:29,night:1,tide:.3,lures:['Cut bait','Chicken liver','Nightcrawlers','Stink bait'],shallow:'channel edges near flats, creek mouths after rain',deep:'deep holes, channel bends and below dams'},
+ pike:{n:'Northern pike',lo:10,hi:20,night:.1,tide:.1,lures:['Spoon','Large inline spinner','Jerkbait','Swimbait'],shallow:'weedy bays and weed edges',deep:'deep weed lines and points'},
+ striper:{n:'Striped bass',lo:13,hi:21,night:.6,tide:1,lures:['Bucktail jig','Swimming plug','Topwater pencil popper','Live eels or bunker'],shallow:'rips, points and shoals with moving water',deep:'channel edges and bait schools'},
+ red:{n:'Redfish',lo:20,hi:28,night:.3,tide:1,lures:['Gold spoon','Paddle tail on a jighead','Cut mullet or live shrimp','Popping cork with shrimp'],shallow:'grass flats, oyster bars and marsh points',deep:'deeper channel edges and docks'},
+ trout_s:{n:'Speckled trout',lo:18,hi:27,night:.5,tide:1,lures:['Live shrimp under a popping cork','Soft-plastic shrimp','Suspending twitchbait','Topwater walking bait'],shallow:'grass flats with sand potholes',deep:'channel drop-offs and deeper holes'},
+ snook:{n:'Snook',lo:24,hi:30,night:.7,tide:1,lures:['Live pilchards or shrimp','Flair hawk jig','Paddle tail swimbait','Topwater walking bait'],shallow:'mangrove shorelines, docks lights and passes',deep:'bridges, passes and deeper potholes'},
+ fluke:{n:'Flounder',lo:15,hi:24,night:.3,tide:1,lures:['Bucktail with Gulp strip','Live minnow on a Carolina rig','Soft-plastic on a jighead'],shallow:'sandy edges near inlets and creek mouths',deep:'channel edges and drop-offs'}
+};
+
+/* ---------- units ---------- */
+const us=()=>S.units==='us';
+const fT=c=>c==null||isNaN(c)?'–':us()?Math.round(c*9/5+32)+'°F':Math.round(c)+'°C';
+const fW=k=>k==null?'–':us()?Math.round(k*.6214)+' mph':Math.round(k)+' km/h';
+const fP=p=>p==null?'–':us()?(p*.02953).toFixed(2)+' inHg':Math.round(p)+' hPa';
+const fH=ft=>ft==null?'–':us()?ft.toFixed(1)+' ft':(ft*.3048).toFixed(2)+' m';
+const DIRS=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const dir=d=>DIRS[Math.round(((d%360)+360)%360/22.5)%16];
+
+/* ---------- time in the spot's own time zone ---------- */
+let OFF=0;
+const loc=ms=>new Date(ms+OFF);
+const fTime=ms=>{if(ms==null)return'–';const d=loc(ms);let h=d.getUTCHours(),m=String(d.getUTCMinutes()).padStart(2,'0');if(!us())return String(h).padStart(2,'0')+':'+m;const ap=h<12?'am':'pm';h=h%12||12;return h+':'+m+ap};
+const fHr=ms=>{const h=loc(ms).getUTCHours();return us()?(h%12||12)+(h<12?'a':'p'):String(h).padStart(2,'0')};
+const dayStart=i=>(Math.floor((Date.now()+OFF)/DAY)+i)*DAY-OFF;
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dayName=i=>i===0?'Today':i===1?'Tomorrow':WD[loc(dayStart(i)).getUTCDay()];
+const dayShort=i=>{const d=loc(dayStart(i));return WD[d.getUTCDay()]+' '+d.getUTCDate()};
+
+/* ---------- sun & moon (after SunCalc, V. Agafonkin, BSD) ---------- */
+const e=RAD*23.4397,toDays=ms=>ms/DAY-.5+2440588-2451545;
+const ra=(l,b)=>Math.atan2(Math.sin(l)*Math.cos(e)-Math.tan(b)*Math.sin(e),Math.cos(l));
+const decl=(l,b)=>Math.asin(Math.sin(b)*Math.cos(e)+Math.cos(b)*Math.sin(e)*Math.sin(l));
+const alti=(Hh,phi,dec)=>Math.asin(Math.sin(phi)*Math.sin(dec)+Math.cos(phi)*Math.cos(dec)*Math.cos(Hh));
+const sid=(d,lw)=>RAD*(280.16+360.9856235*d)-lw;
+function sunC(d){const M=RAD*(357.5291+.98560028*d),C=RAD*(1.9148*Math.sin(M)+.02*Math.sin(2*M)+.0003*Math.sin(3*M)),L=M+C+RAD*102.9372+Math.PI;return{dec:decl(L,0),ra:ra(L,0)}}
+function moonC(d){const L=RAD*(218.316+13.176396*d),M=RAD*(134.963+13.064993*d),F=RAD*(93.272+13.22935*d),l=L+RAD*6.289*Math.sin(M),b=RAD*5.128*Math.sin(F);return{ra:ra(l,b),dec:decl(l,b),dist:385001-20905*Math.cos(M)}}
+function alt(ms,lat,lng,moon){const d=toDays(ms),c=moon?moonC(d):sunC(d);return alti(sid(d,RAD*-lng)-c.ra,RAD*lat,c.dec)}
+function moonIllum(ms){const d=toDays(ms),s=sunC(d),m=moonC(d),sd=149598000,phi=Math.acos(Math.sin(s.dec)*Math.sin(m.dec)+Math.cos(s.dec)*Math.cos(m.dec)*Math.cos(s.ra-m.ra)),inc=Math.atan2(sd*Math.sin(phi),m.dist-sd*Math.cos(phi)),ang=Math.atan2(Math.cos(s.dec)*Math.sin(s.ra-m.ra),Math.sin(s.dec)*Math.cos(m.dec)-Math.cos(s.dec)*Math.sin(m.dec)*Math.cos(s.ra-m.ra));return{frac:(1+Math.cos(inc))/2,phase:.5+.5*inc*(ang<0?-1:1)/Math.PI}}
+const phaseName=p=>p<.03||p>.97?'New moon':p<.22?'Waxing crescent':p<.28?'First quarter':p<.47?'Waxing gibbous':p<.53?'Full moon':p<.72?'Waning gibbous':p<.78?'Last quarter':'Waning crescent';
+function skyDay(ds,lat,lng){
+  const st=5*60e3,P=[];for(let t=ds-st;t<=ds+DAY+st;t+=st)P.push([t,alt(t,lat,lng,1),alt(t,lat,lng,0)]);
+  const r={ds},M0=.133*RAD,S0=-.833*RAD,inD=t=>t>=ds&&t<ds+DAY,x=(t0,t1,a,b,h)=>t0+(t1-t0)*(h-a)/(b-a);
+  for(let i=1;i<P.length;i++){const[t0,m0,s0]=P[i-1],[t1,m1,s1]=P[i];
+    if(m0<M0&&m1>=M0){const t=x(t0,t1,m0,m1,M0);if(inD(t)&&!r.mrise)r.mrise=t}
+    if(m0>=M0&&m1<M0){const t=x(t0,t1,m0,m1,M0);if(inD(t)&&!r.mset)r.mset=t}
+    if(s0<S0&&s1>=S0){const t=x(t0,t1,s0,s1,S0);if(inD(t)&&!r.rise)r.rise=t}
+    if(s0>=S0&&s1<S0){const t=x(t0,t1,s0,s1,S0);if(inD(t)&&!r.set)r.set=t}
+    if(i<P.length-1){const m2=P[i+1][1];if(m1>m0&&m1>=m2&&inD(t1)&&!r.over)r.over=t1;if(m1<m0&&m1<=m2&&inD(t1)&&!r.under)r.under=t1}}
+  const mi=moonIllum(ds+DAY/2);r.phase=mi.phase;r.frac=mi.frac;return r}
+
+/* ---------- data ---------- */
+const HV='temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day';
+async function getJSON(u){const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+const km=(a,b,c,d)=>{const R=6371,x=(c-a)*RAD,y=(d-b)*RAD,h=Math.sin(x/2)**2+Math.cos(a*RAD)*Math.cos(c*RAD)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+async function noaa(sp){
+  let st=LS.get('bw.noaa',null);
+  if(!st||Date.now()-st.at>30*DAY){const j=await getJSON('https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=tidepredictions');st={at:Date.now(),l:j.stations.map(s=>[s.id,+s.lat,+s.lng,s.name])};LS.set('bw.noaa',st)}
+  let b=null,bd=1e9;for(const s of st.l){const d=km(sp.lat,sp.lng,s[1],s[2]);if(d<bd){bd=d;b=s}}
+  if(!b||bd>60)return null;
+  const d=new Date(Date.now()-DAY),ymd=d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,'0')+String(d.getUTCDate()).padStart(2,'0');
+  const j=await getJSON(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions&application=EightBallFishing&begin_date=${ymd}&range=240&datum=MLLW&station=${b[0]}&time_zone=gmt&units=english&interval=hilo&format=json`);
+  if(!j.predictions)return null;
+  return{src:'NOAA · '+b[3]+' ('+Math.round(bd*.6214)+' mi)',ev:j.predictions.map(p=>({t:Date.parse(p.t.replace(' ','T')+':00Z'),h:+p.v,k:p.type}))}}
+function modelTide(m){const t=m.t,h=m.sl;if(!h)return null;const ev=[];
+  for(let i=1;i<t.length-1;i++){const a=h[i-1],b=h[i],c=h[i+1];if(a==null||b==null||c==null)continue;if(b>a&&b>=c)ev.push({t:t[i]*1e3,h:b/.3048,k:'H'});if(b<a&&b<=c)ev.push({t:t[i]*1e3,h:b/.3048,k:'L'})}
+  return ev.length>3?{src:'Ocean model (Open-Meteo) · approximate',ev}:null}
+async function load(sp,force){
+  const c=cache[sp.id];if(c&&!force&&Date.now()-c.at<H&&c.v===2)return c;
+  const base=`latitude=${sp.lat.toFixed(4)}&longitude=${sp.lng.toFixed(4)}&timezone=auto&timeformat=unixtime`;
+  const w=await getJSON(`https://api.open-meteo.com/v1/forecast?${base}&past_days=7&forecast_days=8&wind_speed_unit=kmh&hourly=${HV}`);
+  const h=w.hourly,d={v:2,at:Date.now(),off:w.utc_offset_seconds*1e3,tz:w.timezone_abbreviation,t:h.time,T:h.temperature_2m,A:h.apparent_temperature,PP:h.precipitation_probability,PR:h.precipitation,C:h.weather_code,CL:h.cloud_cover,P:h.pressure_msl,W:h.wind_speed_10m,WD:h.wind_direction_10m,G:h.wind_gusts_10m,UV:h.uv_index,D:h.is_day};
+  if(sp.water==='salt'){
+    try{const m=await getJSON(`https://marine-api.open-meteo.com/v1/marine?${base}&past_days=1&forecast_days=8&hourly=wave_height,sea_surface_temperature,sea_level_height_msl`);d.mar={t:m.hourly.time,wv:m.hourly.wave_height,sst:m.hourly.sea_surface_temperature,sl:m.hourly.sea_level_height_msl}}catch(x){}
+    try{d.tide=await noaa(sp)}catch(x){}
+    if(!d.tide&&d.mar)d.tide=modelTide(d.mar)}
+  cache[sp.id]=d;LS.set('bw.cache',cache);return d}
+
+/* ---------- the bite model ---------- */
+function wxCat(c,cl){if(c>=95)return{s:0,n:'Thunderstorms',storm:1};if(c>=71&&c<=77||c===85||c===86)return{s:4,n:'Snow'};if(c===65||c===67||c===81||c===82)return{s:3,n:'Heavy rain'};if(c>=51&&c<=63||c===80||c===66)return{s:8,n:'Light rain'};if(c===45||c===48)return{s:6,n:'Fog'};if(c===3||cl>70)return{s:7,n:'Overcast'};if(c===2)return{s:6,n:'Partly cloudy'};return{s:5,n:'Clear'}}
+function build(sp,d){
+  OFF=d.off;const sp_=SP[S.species]||SP.any,t0=dayStart(0),N=d.t.length;
+  const skies=[];for(let i=-1;i<=8;i++)skies.push(skyDay(dayStart(i),sp.lat,sp.lng));
+  const sol=[],sun=[];for(const k of skies){if(k.over)sol.push([k.over,'major']);if(k.under)sol.push([k.under,'major']);if(k.mrise)sol.push([k.mrise,'minor']);if(k.mset)sol.push([k.mset,'minor']);if(k.rise)sun.push(k.rise);if(k.set)sun.push(k.set)}
+  const over=S.water[sp.id];
+  const sst=t=>{if(!d.mar||!d.mar.sst)return null;const i=d.mar.t.findIndex(x=>x*1e3>=t);const v=i<0?null:d.mar.sst[i];return v==null?null:v};
+  const pers=persHist();
+  const rows=[];
+  for(let i=0;i<N;i++){const t=d.t[i]*1e3;if(t<t0||t>=dayStart(8))continue;
+    const tc=t+H/2;
+    let solS=4,solK='';for(const[et,k]of sol){const dm=Math.abs(tc-et)/6e4;if(k==='major'&&dm<=90){const v=30*(1-dm/120);if(v>solS){solS=v;solK='Major solunar period'}}if(k==='minor'&&dm<=60){const v=20*(1-dm/90);if(v>solS){solS=v;solK='Minor solunar period'}}}
+    let ds=1e9;for(const s of sun)ds=Math.min(ds,Math.abs(tc-s)/6e4);
+    let ligS,ligK;if(ds<=90){ligS=20*(1-ds/150);ligK=ds<=60?'Dawn/dusk feeding light':'Near sunrise/sunset'}else if(d.D[i]){ligS=4+(d.CL[i]>70?6:d.CL[i]>40?3:0)-3*sp_.night;ligK=d.CL[i]>70?'Cloud cover cuts the glare':'Bright midday'}else{ligS=3+12*sp_.night;ligK='Night'}
+    const p=d.P[i],p3=d.P[Math.max(0,i-3)],p24=d.P[Math.max(0,i-24)],dp=p-p3;
+    let prS,prK;if(dp<=-2.5){prS=11;prK='Pressure dropping fast — front close'}else if(dp<=-.6){prS=20;prK='Pressure slowly falling'}else if(dp<.6){prS=15;prK='Pressure steady'}else if(dp<2){prS=9;prK='Pressure rising'}else{prS=5;prK='Pressure rising fast'}
+    if(p>1024&&dp>=0)prS-=3;const post=p-p24>6;if(post){prS-=4;prK+=' (post-front)'}
+    const ws=d.W[i],g=d.G[i];let wiS=ws<3?7:ws<20?12:ws<30?7:ws<40?3:0;if(g>50)wiS=Math.min(wiS,1);
+    const wc=wxCat(d.C[i],d.CL[i]);
+    const wt=over!=null?over:(sp.water==='salt'&&sst(t)!=null?sst(t):estWater(d,i));
+    const dlt=wt<sp_.lo?sp_.lo-wt:wt>sp_.hi?wt-sp_.hi:0,tmS=dlt===0?10:dlt<=3?7:dlt<=6?4:1;
+    const mp=skies.find(k=>t>=k.ds&&t<k.ds+DAY)||skies[1],moS=5*Math.abs(Math.cos(2*Math.PI*mp.phase));
+    let tdS=0,tdK='',flow=null,stage='';
+    if(d.tide&&d.tide.ev){const ev=d.tide.ev;let a=null,b=null;for(const x of ev){if(x.t<=tc)a=x;else{b=x;break}}if(a&&b){const f=(tc-a.t)/(b.t-a.t);flow=Math.sin(Math.PI*f);stage=a.k==='H'?'Falling (outgoing)':'Rising (incoming)';tdS=15*flow*sp_.tide;tdK=flow>.7?'Strong tidal current':flow<.3?'Near slack tide':'Moving water'}}
+    const hr=loc(t).getUTCHours(),peS=pers?6*((pers[hr]+.5*(pers[(hr+23)%24]+pers[(hr+1)%24]))/pers.max):0;
+    const max=30+20+20+12+8+10+5+(d.tide?15*sp_.tide:0)+(pers?6:0);
+    const sum=solS+ligS+prS+wiS+wc.s+tmS+moS+tdS+peS;
+    const sc=Math.max(1,Math.min(99,Math.round(100*Math.pow(Math.max(0,sum/max)/.85,1.5))));
+    rows.push({t,i,sc,storm:wc.storm,wt,wtEst:over==null&&!(sp.water==='salt'&&sst(t)!=null),flow,stage,dp,p,post,wc,
+      parts:[['Solunar',solS,30,solK||'Between solunar periods'],['Light',ligS,20,ligK],['Pressure',prS,20,prK],['Wind',wiS,12,fW(ws)+' '+dir(d.WD[i])],['Sky',wc.s,8,wc.n],['Water temp',tmS,10,fT(wt)+(dlt?(wt<sp_.lo?' — below ':' — above ')+'ideal':' — ideal range')],['Moon phase',moS,5,phaseName(mp.phase)]].concat(d.tide?[['Tide',tdS,15*sp_.tide,tdK||'–']]:[]).concat(pers?[['Your history',peS,6,'Hours you have caught fish']]:[])})}
+  return{rows,skies,sol,d}}
+function estWater(d,i){let s=0,n=0;for(let k=Math.max(0,i-168);k<=i;k++){if(d.T[k]!=null){s+=d.T[k];n++}}const a=n?s/n:15;return Math.max(.5,Math.min(32,a*.9+2))}
+function persHist(){const c=S.catches.filter(x=>x.hr!=null);if(c.length<5)return null;const h=Array(24).fill(0);for(const x of c)h[x.hr]++;h.max=Math.max(...h)*1.5||1;return h}
+const lvl=s=>s>=75?'x':s>=60?'g':s>=42?'f':'p';
+const lvlName=s=>s>=75?'Excellent':s>=60?'Good':s>=42?'Fair':'Slow';
+function windows(rs){if(!rs.length)return[];const mx=Math.max(...rs.map(r=>r.sc)),th=Math.max(mx-8,40),out=[];let cur=null;
+  for(const r of rs){if(r.sc>=th){if(!cur)cur={a:r.t,b:r.t+H,pk:r.sc,rs:[r]};else{cur.b=r.t+H;cur.pk=Math.max(cur.pk,r.sc);cur.rs.push(r)}}else if(cur){out.push(cur);cur=null}}
+  if(cur)out.push(cur);return out.sort((a,b)=>b.pk-a.pk).slice(0,3)}
+const dayRows=(B,i)=>B.rows.filter(r=>r.t>=dayStart(i)&&r.t<dayStart(i+1));
+const dayScore=rs=>{const s=rs.map(r=>r.sc).sort((a,b)=>b-a).slice(0,3);return s.length?Math.round(s.reduce((a,b)=>a+b,0)/s.length):0};
+
+/* ---------- tactics ---------- */
+function tactics(sp,B,r){const s=SP[S.species]||SP.any,o=[],d=B.d,i=r.i;
+  if(r.storm)o.push('<b>Lightning risk.</b> Stay off the water until 30 minutes after the last thunder.');
+  if(r.wt<s.lo-3)o.push(`Water is cold for ${esc(s.n.toLowerCase())} (${fT(r.wt)}). Fish <b>${esc(s.deep)}</b>, slow everything down, and target sun-warmed shallows in the afternoon.`);
+  else if(r.wt>s.hi+2)o.push(`Water is warm (${fT(r.wt)}). Fish are holding in <b>${esc(s.deep)}</b> or heavy shade midday — hit the shallows only at first and last light.`);
+  else o.push(`Water temp is right for ${esc(s.n.toLowerCase())}. Expect active fish on <b>${esc(s.shallow)}</b>, sliding to ${esc(s.deep)} midday.`);
+  if(d.W[i]>=12)o.push(`Wind from the ${dir(d.WD[i])} pushes bait to the <b>${dir(d.WD[i]+180)}-facing (downwind) banks and points</b> — fish the windblown side, cast with the wind.`);
+  else if(d.W[i]<5)o.push('Calm, glassy water: use lighter line, longer casts and quieter presentations; topwater can shine at low light.');
+  if(r.post)o.push('Post-front high pressure: fish tight to cover, downsize lures, and slow down.');
+  else if(r.dp<=-.6)o.push('Falling pressure ahead of weather — fish often feed hard now. Cover water with moving baits.');
+  if(r.flow!=null){if(r.stage.startsWith('Falling'))o.push('Outgoing tide: fish <b>creek mouths, drains, cuts and the down-current side of points</b> where bait gets flushed out.');else o.push('Incoming tide: work <b>flooding flats, grass edges and oyster bars</b> as fish push up shallow.');if(r.flow<.3)o.push('It is near slack — a good time to move to the next spot or re-rig.')}
+  const cl=d.CL[i],dark=!d.D[i];o.push(`Lure colour: ${dark?'dark silhouettes (black/blue) or noisy baits':cl>70?'bright or contrasting colours (chartreuse, white, firetiger)':'natural, translucent colours (green pumpkin, shad, ghost)'}. Try: ${s.lures.slice(0,3).map(esc).join(', ')}.`);
+  return o}
+
+/* ---------- UI shell ---------- */
+let view='bite',B=null,selHr=null;
+function act(){return S.spots.find(s=>s.id===S.active)||S.spots[0]}
+function fillSelects(){
+  $('#spSel').innerHTML=Object.entries(SP).map(([k,v])=>`<option value="${k}"${k===S.species?' selected':''}>${esc(v.n)}</option>`).join('');
+  const a=act();$('#spotSel').innerHTML=S.spots.length?S.spots.map(s=>`<option value="${s.id}"${a&&s.id===a.id?' selected':''}>${esc(s.name)}</option>`).join(''):'<option>No spot yet</option>'}
+function show(v){view=v;for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id==='v-'+v);for(const b of document.querySelectorAll('nav button'))b.classList.toggle('on',b.dataset.v===v);if(v==='spots')initMap();render();window.scrollTo(0,0)}
+async function refresh(force){const a=act();if(!a){B=null;render();return}
+  if(!cache[a.id])$('#biteBody').innerHTML=`<div class="card empty"><h2>Reading the water…</h2><p class="mute">Fetching weather${a.water==='salt'?', marine and tide':''} data for ${esc(a.name)}.</p></div>`;
+  try{const d=await load(a,force);B=build(a,d)}catch(x){const c=cache[a.id];if(c){B=build(a,c);toast('Offline — showing data from '+new Date(c.at).toLocaleString())}else{B=null;$('#biteBody').innerHTML=`<div class="card empty"><h2>Couldn't load forecast</h2><p class="mute">${esc(x.message)}. Check your connection and try again.</p><button class="btn" id="retry">Try again</button></div>`;$('#retry').onclick=()=>refresh(true);return}}
+  render()}
+function render(){({bite:rBite,plan:rPlan,spots:rSpots,prep:rPrep,log:rLog})[view]()}
+
+function needSpot(el){el.innerHTML=`<div class="card empty"><svg width="110" height="110" viewBox="0 0 240 240" aria-hidden="true"><defs><radialGradient id="e8" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#555a73"/><stop offset=".33" stop-color="#181a2c"/><stop offset="1" stop-color="#010106"/></radialGradient></defs><path d="M120 0v24" stroke="currentColor" stroke-width="3" opacity=".5"/><circle cx="120" cy="30" r="6" fill="none" stroke="currentColor" stroke-width="3" opacity=".5"/><circle cx="120" cy="134" r="98" fill="url(#e8)"/><circle cx="120" cy="120" r="44" fill="#fff"/><circle cx="120" cy="105" r="13" fill="none" stroke="#0b0d1a" stroke-width="9"/><circle cx="120" cy="134" r="16" fill="none" stroke="#0b0d1a" stroke-width="9"/></svg><h2>Ask the 8 Ball</h2><p class="mute">Add your first spot. Every prediction is calculated for that exact location.</p><div class="row" style="justify-content:center"><button class="btn acc" id="eGps">Use my location</button><button class="btn alt" id="eMap">Pick on map</button></div></div>`;$('#eGps').onclick=gps;$('#eMap').onclick=()=>show('spots')}
+
+/* ---------- Bite view ---------- */
+const answer=(v,st)=>st?"Don't count on it":v>=85?'It is certain':v>=75?'Signs point to yes':v>=60?'Outlook good':v>=42?'Ask again later':'Outlook not so good';
+function ball(v){return`<svg class="ball" viewBox="0 0 240 240" role="img" aria-label="Bite score ${v} of 100"><defs><radialGradient id="b8" cx="36%" cy="28%" r="78%"><stop offset="0" stop-color="#555a73"/><stop offset=".33" stop-color="#181a2c"/><stop offset="1" stop-color="#010106"/></radialGradient><radialGradient id="w8" cx="50%" cy="40%" r="62%"><stop offset="0" stop-color="#1c2378"/><stop offset="1" stop-color="#04051a"/></radialGradient><linearGradient id="t8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b7bff"/><stop offset="1" stop-color="#2733c4"/></linearGradient></defs>
+<circle cx="120" cy="120" r="113" fill="none" stroke="var(--line)" stroke-width="6"/><circle cx="120" cy="120" r="113" fill="none" stroke="var(--${lvl(v)})" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="${v} 100" transform="rotate(-90 120 120)"/>
+<circle cx="120" cy="120" r="99" fill="url(#b8)"/><ellipse cx="86" cy="66" rx="32" ry="15" fill="#fff" opacity=".13" transform="rotate(-32 86 66)"/>
+<circle cx="120" cy="124" r="57" fill="url(#w8)" stroke="#2c3050" stroke-width="3"/>
+<g class="die"><path d="M120 167 79 95h82z" fill="url(#t8)" stroke="#7d8bff" stroke-width="2" stroke-linejoin="round"/><text x="120" y="129" text-anchor="middle" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="38" fill="#fff">${v}</text></g></svg>`}
+function rBite(){const el=$('#biteBody');if(!act())return needSpot(el);if(!B)return;
+  const a=act(),di=S.day,rs=dayRows(B,di);if(!rs.length){el.innerHTML='<div class="card">No forecast for this day.</div>';return}
+  const now=Date.now(),cur=di===0?rs.find(r=>now>=r.t&&now<r.t+H):null,peak=rs.reduce((m,r)=>r.sc>m.sc?r:m,rs[0]),focus=selHr!=null?rs.find(r=>r.t===selHr)||cur||peak:cur||peak;
+  const W=windows(rs.filter(r=>di>0||r.t+H>now)),k=B.skies.find(s=>s.ds===dayStart(di))||B.skies[1+di],d=B.d,i=focus.i;
+  const top=[...focus.parts].sort((x,y)=>y[1]/y[2]-x[1]/x[2]).slice(0,2).map(p=>p[3]).join(' · ');
+  const chips=Array.from({length:8},(_,j)=>{const s=dayScore(dayRows(B,j));return`<button class="chip${j===di?' on':''}" data-d="${j}"><b>${dayName(j)}</b><span style="color:var(--${lvl(s)})">● </span><span>${s}</span></button>`}).join('');
+  const nowX=di===0?((now-dayStart(0))/DAY*100):null;
+  const band=(t,w,c)=>{const l=(t-w-dayStart(di))/DAY*100,r=(t+w-dayStart(di))/DAY*100;if(r<0||l>100)return'';return`<i class="${c}" style="left:${Math.max(0,l)}%;width:${Math.min(100,r)-Math.max(0,l)}%"></i>`};
+  const sol=B.sol.map(([t,kk])=>band(t,kk==='major'?H:H/2,kk==='major'?'mj':'mn')).join('');
+  const tideNext=d.tide?d.tide.ev.filter(x=>x.t>(di===0?now:dayStart(di))).slice(0,2):[];
+  const warn=rs.some(r=>r.storm&&(di>0||r.t+H>now))?`<div class="warn">Thunderstorms in the forecast ${di===0?'today':dayName(di).toLowerCase()} — check radar before you go.</div>`:'';
+  el.innerHTML=`<div class="chips" role="tablist">${chips}</div>${warn}
+  <div class="card hero">${ball(focus.sc)}<div class="ans">“${answer(focus.sc,focus.storm)}”</div><div class="lab t-${lvl(focus.sc)}">${lvlName(focus.sc)} · ${focus.sc}/100</div><div class="mute">${focus===cur?'Right now':fTime(focus.t)+(focus===peak?' · peak of the day':'')} at ${esc(a.name)}</div><div class="small">${esc(top)}</div></div>
+  <div class="card"><h2>Best times ${di===0?'today':dayName(di).toLowerCase()}</h2><div class="windows">${W.length?W.map(w=>`<div class="win"><div class="num">${fTime(w.a)} – ${fTime(w.b)}</div><div class="sc t-${lvl(w.pk)}">${w.pk}</div></div>`).join(''):'<p class="mute">The rest of today is slow. Check tomorrow.</p>'}</div></div>
+  <div class="card"><h2>Hour by hour</h2><div class="bars">${rs.map(r=>`<button class="bar l-${lvl(r.sc)}${r===focus&&selHr!=null?' sel':''}" style="height:${r.sc}%" data-t="${r.t}" aria-label="${fTime(r.t)} score ${r.sc}"></button>`).join('')}${nowX!=null?`<span class="now" style="left:${nowX}%"></span>`:''}</div>
+   <div class="axis">${[0,3,6,9,12,15,18,21].map(h=>`<span>${fHr(dayStart(di)+h*H)}</span>`).join('')}</div>
+   <div class="sol" aria-label="Solunar periods">${sol}</div>
+   <div class="legend"><span><i class="l-x"></i>Excellent</span><span><i class="l-g"></i>Good</span><span><i class="l-f"></i>Fair</span><span><i class="l-p"></i>Slow</span><span><i style="background:var(--acc)"></i>Major / minor solunar</span></div>
+   <div class="detail"><b>${fTime(focus.t)} — ${focus.sc} ${lvlName(focus.sc)}</b> <span class="mute small">tap any bar to see why</span>${focus.parts.map(p=>`<div class="meter"><span>${p[0]}</span><span class="tr"><i style="width:${Math.max(0,Math.round(100*p[1]/p[2]))}%"></i></span><span class="mute">${Math.round(Math.max(0,p[1]))}/${Math.round(p[2])}</span></div><div class="small mute" style="margin:-2px 0 6px 8.1em">${esc(p[3])}</div>`).join('')}</div></div>
+  <div class="card"><h2>Conditions at ${fTime(focus.t)}</h2><div class="grid">
+   <div class="tile"><div class="k">Air</div><div class="v">${fT(d.T[i])}</div><div class="s">feels ${fT(d.A[i])}</div></div>
+   <div class="tile"><div class="k">Wind</div><div class="v">${fW(d.W[i])} ${dir(d.WD[i])}</div><div class="s">gusts ${fW(d.G[i])}</div></div>
+   <div class="tile"><div class="k">Pressure</div><div class="v">${fP(d.P[i])}</div><div class="s">${focus.dp>.6?'▲ rising':focus.dp<-.6?'▼ falling':'■ steady'} (3 h)</div></div>
+   <div class="tile"><div class="k">Sky</div><div class="v">${esc(focus.wc.n)}</div><div class="s">${d.PP[i]??0}% rain · ${d.CL[i]}% cloud</div></div>
+   <div class="tile"><div class="k">Water temp</div><div class="v">${fT(focus.wt)}</div><div class="s">${focus.wtEst?'estimated · set in ⚙':S.water[a.id]!=null?'your reading':'sea surface'}</div></div>
+   <div class="tile"><div class="k">Moon</div><div class="v">${Math.round(k.frac*100)}%</div><div class="s">${phaseName(k.phase)}</div></div>
+   <div class="tile"><div class="k">Sun</div><div class="v">${fTime(k.rise)}</div><div class="s">sets ${fTime(k.set)}</div></div>
+   ${d.tide?`<div class="tile"><div class="k">Tide · ${esc(focus.stage||'–')}</div><div class="v">${tideNext[0]?(tideNext[0].k==='H'?'High ':'Low ')+fTime(tideNext[0].t):'–'}</div><div class="s">${tideNext[0]?fH(tideNext[0].h):''}${tideNext[1]?' · then '+(tideNext[1].k==='H'?'high ':'low ')+fTime(tideNext[1].t):''}</div></div>`:''}
+   ${d.mar&&d.mar.wv?`<div class="tile"><div class="k">Waves</div><div class="v">${fH((d.mar.wv[d.mar.t.findIndex(x=>x*1e3>=focus.t)]||0)/.3048)}</div><div class="s">offshore model</div></div>`:''}
+  </div>${d.tide?`<p class="small mute" style="margin:8px 0 0">Tides: ${esc(d.tide.src)}</p>`:a.water==='salt'?'<p class="small mute" style="margin:8px 0 0">No tide data for this spot.</p>':''}</div>
+  <div class="card"><h2>Solunar table</h2><div class="grid">
+   <div class="tile"><div class="k">Major · moon overhead</div><div class="v">${fTime(k.over)}</div><div class="s">±1 hour</div></div>
+   <div class="tile"><div class="k">Major · moon underfoot</div><div class="v">${fTime(k.under)}</div><div class="s">±1 hour</div></div>
+   <div class="tile"><div class="k">Minor · moonrise</div><div class="v">${fTime(k.mrise)}</div><div class="s">±30 min</div></div>
+   <div class="tile"><div class="k">Minor · moonset</div><div class="v">${fTime(k.mset)}</div><div class="s">±30 min</div></div></div></div>
+  <div class="card"><h2>Where &amp; how to fish</h2><ul class="tips">${tactics(a,B,focus).map(t=>`<li>${t}</li>`).join('')}</ul></div>
+  <div class="row" style="justify-content:center"><button class="btn alt" id="rf">Refresh forecast</button><span class="small mute">Updated ${new Date(d.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})} · times in ${esc(d.tz)}</span></div>`;
+  for(const b of el.querySelectorAll('.chip'))b.onclick=()=>{S.day=+b.dataset.d;selHr=null;save();rBite()};
+  for(const b of el.querySelectorAll('.bar'))b.onclick=()=>{selHr=+b.dataset.t;rBite()};
+  $('#rf').onclick=()=>refresh(true);
+  const bl=el.querySelector('.ball');bl.onclick=()=>{const g=bl.querySelector('.die');g.style.animation='none';void g.getBBox();g.style.animation=''}}
+
+/* ---------- Plan view ---------- */
+async function rPlan(){const el=$('#planBody');if(!S.spots.length)return needSpot(el);
+  el.innerHTML='<div class="card empty"><h2>Comparing your spots…</h2></div>';
+  const res=[];for(const s of S.spots.slice(0,12)){try{const d=await load(s);const b=build(s,d);res.push({s,b,days:Array.from({length:8},(_,i)=>{const rs=dayRows(b,i).filter(r=>i>0||r.t+H>Date.now());return{sc:dayScore(rs),w:windows(rs)[0],rs}})})}catch(x){res.push({s,err:1})}}
+  const a=act();if(a&&cache[a.id])OFF=cache[a.id].off;if(view!=='plan')return;
+  let best=null;for(const r of res)if(!r.err)r.days.forEach((d,i)=>{if(d.w&&(!best||d.w.pk>best.w.pk))best={...d,i,s:r.s}});
+  const col=s=>`var(--${lvl(s)})`;
+  el.innerHTML=`${best?`<div class="card hero"><div class="mute">Best trip this week</div><h1 style="font-size:40px">${esc(best.s.name)}</h1><div class="lab">${dayName(best.i)} · ${fTime(best.w.a)} – ${fTime(best.w.b)}</div><div class="num t-${lvl(best.w.pk)}" style="font-size:32px">${best.w.pk} ${lvlName(best.w.pk)}</div><div class="row" style="justify-content:center;margin-top:8px"><button class="btn acc" id="goBest">See details</button><button class="btn alt" id="prepBest">Prep for this trip</button></div></div>`:''}
+  <div class="card"><h2>Spot × day</h2><p class="small mute" style="margin:0 0 8px">Average of each day's three best hours for ${esc((SP[S.species]||SP.any).n.toLowerCase())}. Tap a score to open that day.</p>
+  <div class="mx"><table><thead><tr><th>Spot</th>${Array.from({length:8},(_,i)=>`<th>${i?dayShort(i):'Today'}</th>`).join('')}</tr></thead><tbody>
+  ${res.map(r=>`<tr><td>${esc(r.s.name)}</td>${r.err?'<td colspan="8" class="mute">couldn\'t load</td>':r.days.map((d,i)=>`<td><button class="cell" style="background:${col(d.sc)}" data-s="${r.s.id}" data-d="${i}">${d.sc}</button></td>`).join('')}</tr>`).join('')}
+  </tbody></table></div></div>
+  ${res.filter(r=>!r.err).map(r=>`<div class="card"><h3>${esc(r.s.name)} — best window each day</h3>${r.days.map((d,i)=>d.w?`<div class="win" style="margin-top:6px"><div style="width:5.5em">${dayName(i)}</div><div class="num" style="font-size:20px">${fTime(d.w.a)}–${fTime(d.w.b)}</div><div class="sc t-${lvl(d.w.pk)}" style="font-size:20px">${d.w.pk}</div></div>`:'').join('')}</div>`).join('')}`;
+  for(const b of el.querySelectorAll('.cell'))b.onclick=()=>{S.active=b.dataset.s;S.day=+b.dataset.d;selHr=null;save();fillSelects();refresh().then(()=>show('bite'))};
+  if(best){$('#goBest').onclick=()=>{S.active=best.s.id;S.day=best.i;selHr=best.w.a;save();fillSelects();refresh().then(()=>show('bite'))};
+    $('#prepBest').onclick=()=>{S.active=best.s.id;S.prep.day=best.i;const h=loc(best.w.a).getUTCHours();S.prep.start=String(Math.max(0,h-1)).padStart(2,'0')+':00';S.prep.dur=Math.max(3,Math.round((best.w.b-best.w.a)/H)+2);save();fillSelects();refresh().then(()=>show('prep'))}}}
+
+/* ---------- Spots view ---------- */
+let map=null,layer=null;
+function initMap(){if(map||!window.L)return;const a=act();
+  map=L.map('map').setView(a?[a.lat,a.lng]:[39,-96],a?13:4);
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}),osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  sat.addTo(map);L.control.layers({Satellite:sat,Map:osm}).addTo(map);layer=L.layerGroup().addTo(map);
+  map.on('click',ev=>openSpot({lat:ev.latlng.lat,lng:ev.latlng.lng}));setTimeout(()=>map.invalidateSize(),50)}
+function rSpots(){if(map){setTimeout(()=>map.invalidateSize(),50);layer.clearLayers();for(const s of S.spots){L.circleMarker([s.lat,s.lng],{radius:9,color:'#fff',weight:2,fillColor:s.id===S.active?'#6b7bff':'#0b0d1a',fillOpacity:1}).addTo(layer).bindTooltip(s.name).on('click',()=>openSpot(s))}}
+  else if(!window.L)$('#map').innerHTML='<p class="mute" style="padding:16px">Map needs a connection to load. You can still add a spot with GPS or search.</p>';
+  $('#spotList').innerHTML=S.spots.length?S.spots.map(s=>{const c=cache[s.id];let sc='';if(c){const b=build(s,c);const v=dayScore(dayRows(b,0).filter(r=>r.t+H>Date.now()));sc=`<span class="num t-${lvl(v)}" style="font-size:22px">${v}</span>`}return`<div class="spot"><div class="grow"><div class="nm">${esc(s.name)} ${s.id===S.active?'<span class="pill">active</span>':''}</div><div class="small mute">${s.water==='salt'?'Saltwater / tidal':'Freshwater'} · ${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}</div></div>${sc}<button class="btn alt" data-use="${s.id}">Use</button><button class="ib" data-ed="${s.id}" aria-label="Edit ${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>`}).join(''):'<p class="mute">No spots yet. Tap the map or use GPS.</p>';
+  const a=act();if(a&&cache[a.id])OFF=cache[a.id].off;
+  for(const b of document.querySelectorAll('[data-use]'))b.onclick=()=>{S.active=b.dataset.use;S.day=0;selHr=null;save();fillSelects();refresh().then(()=>show('bite'))};
+  for(const b of document.querySelectorAll('[data-ed]'))b.onclick=()=>openSpot(S.spots.find(s=>s.id===b.dataset.ed))}
+let editing=null;
+function openSpot(s){editing=s;const isNew=!s.id;$('#spotDlgT').textContent=isNew?'New spot':'Edit spot';$('#sName').value=s.name||'';$('#sDel').hidden=isNew;
+  for(const r of document.querySelectorAll('[name=wt]'))r.checked=r.value===(s.water||'fresh');$('#sCoord').textContent=s.lat.toFixed(5)+', '+s.lng.toFixed(5);$('#spotDlg').showModal()}
+$('#spotForm').onsubmit=ev=>{ev.preventDefault();const name=$('#sName').value.trim()||'My spot',water=document.querySelector('[name=wt]:checked').value;
+  if(editing.id){const changed=editing.water!==water;Object.assign(editing,{name,water});if(changed)delete cache[editing.id]}else{const s={id:'s'+Date.now().toString(36),name,water,lat:editing.lat,lng:editing.lng};S.spots.push(s);S.active=s.id}
+  save();$('#spotDlg').close();fillSelects();toast('Spot saved');refresh();if(view==='spots')rSpots()};
+$('#sCancel').onclick=()=>$('#spotDlg').close();
+$('#sDel').onclick=()=>{S.spots=S.spots.filter(s=>s.id!==editing.id);delete cache[editing.id];LS.set('bw.cache',cache);if(S.active===editing.id)S.active=S.spots[0]?.id||null;save();$('#spotDlg').close();fillSelects();refresh();rSpots();toast('Spot deleted')};
+function gps(){if(!navigator.geolocation)return toast('Location is not available on this device');toast('Finding you…');
+  navigator.geolocation.getCurrentPosition(p=>{const s={lat:p.coords.latitude,lng:p.coords.longitude,name:'Spot '+(S.spots.length+1)};if(map)map.setView([s.lat,s.lng],15);openSpot(s)},e=>toast(e.code===1?'Location permission denied — allow it in your browser settings':'Could not get your location'),{enableHighAccuracy:true,timeout:15000})}
+$('#gpsBtn').onclick=gps;
+async function search(){const q=$('#q').value.trim();if(!q)return;$('#qRes').innerHTML='<p class="mute small">Searching…</p>';
+  try{const j=await getJSON('https://geocoding-api.open-meteo.com/v1/search?count=6&name='+encodeURIComponent(q));const r=j.results||[];
+    $('#qRes').innerHTML=r.length?r.map((x,i)=>`<button data-i="${i}"><b>${esc(x.name)}</b> <span class="mute small">${esc([x.admin1,x.country].filter(Boolean).join(', '))}</span></button>`).join(''):'<p class="mute small">Nothing found. Try a nearby town, then tap the exact water on the map.</p>';
+    for(const b of $('#qRes').querySelectorAll('button'))b.onclick=()=>{const x=r[+b.dataset.i];$('#qRes').innerHTML='<p class="small mute">Now tap the exact spot on the water.</p>';if(map)map.setView([x.latitude,x.longitude],14);else openSpot({lat:x.latitude,lng:x.longitude,name:x.name})}}catch(x){$('#qRes').innerHTML='<p class="mute small">Search failed — are you online?</p>'}}
+$('#qBtn').onclick=search;$('#q').onkeydown=e=>{if(e.key==='Enter')search()};
+
+/* ---------- Prep view ---------- */
+function outfit(rs,setting,d){
+  const ix=rs.map(r=>r.i),A=ix.map(i=>d.A[i]),fl=Math.min(...A),fh=Math.max(...A),wmax=Math.max(...ix.map(i=>d.W[i])),gmax=Math.max(...ix.map(i=>d.G[i])),rain=Math.max(...ix.map(i=>d.PP[i]||0)),rmm=ix.reduce((s,i)=>s+(d.PR[i]||0),0),uv=Math.max(...ix.map(i=>d.UV[i]||0)),dark=ix.some(i=>!d.D[i]),storm=rs.some(r=>r.storm),wt=rs[0].wt;
+  const g={Head:[],Top:[],Bottom:[],Feet:[],Hands:[],Extras:[]},add=(k,a,b)=>g[k].push([a,b]);
+  if(fl<-5){add('Top','Merino or synthetic base layer','feels like '+fT(fl));add('Top','Fleece or puffy mid layer','trap heat');add('Top','Insulated waterproof jacket','');add('Bottom','Base layer + insulated bibs','');add('Head','Insulated beanie + neck gaiter/balaclava','');add('Hands','Insulated waterproof gloves + spare pair','');add('Extras','Hand & toe warmers','')}
+  else if(fl<5){add('Top','Long-sleeve base layer','feels like '+fT(fl));add('Top','Fleece or light puffy','');add('Top','Windproof/waterproof shell','');add('Bottom','Fleece-lined or layered pants','');add('Head','Warm beanie','');add('Hands','Fingerless or flip-mitt gloves','keeps knots tie-able')}
+  else if(fl<12){add('Top','Long-sleeve shirt','feels like '+fT(fl));add('Top','Hoodie or light fleece','');add('Top','Windbreaker','');add('Bottom','Long pants','');add('Head','Light beanie for the early start','')}
+  else if(fl<20){add('Top','Long-sleeve sun shirt','feels '+fT(fl)+'–'+fT(fh));add('Top','Light jacket for the cool hours','');add('Bottom','Quick-dry or convertible pants','')}
+  else if(fl<27){add('Top','UPF long-sleeve sun shirt','feels '+fT(fl)+'–'+fT(fh));add('Bottom','Quick-dry pants or shorts','')}
+  else{add('Top','Lightweight hooded UPF sun shirt','feels up to '+fT(fh));add('Bottom','Quick-dry shorts','');add('Extras','Cooling towel + 3 L of water','heat');add('Head','Buff / neck gaiter','sun on the neck')}
+  if(fh-fl>10&&fl<20)add('Extras','Pack a layer to shed','swing of '+Math.round(us()?(fh-fl)*1.8:fh-fl)+'° across the trip');
+  if(rain>=40||rmm>1){add('Top','Rain jacket','up to '+rain+'% chance');add('Bottom','Rain pants','')}
+  if(wmax>=25)add('Top','Wind-blocking outer layer','wind to '+fW(wmax)+', gusts '+fW(gmax));
+  add('Head',uv>=3?'Wide-brim hat or cap with a buff':'Cap',uv>=3?'UV peaks at '+Math.round(uv):'');
+  add('Head','Polarized sunglasses',dark||rs.some(r=>r.wc.s>=7)?'amber/copper lens for low light':'grey or green-mirror lens for bright light');
+  if(uv>=3)add('Extras','Sunscreen SPF '+(uv>=6?'50':'30')+' + lip balm','reapply every 2 h');
+  if(setting==='boat'){add('Feet','Non-marking deck shoes or boots','');add('Extras','Life jacket','required on board')}
+  if(setting==='kayak'){add('Feet','Water shoes or neoprene booties','');add('Extras','PFD (wear it), dry bag, paddle leash','');if(wt<15)add('Bottom','Wetsuit or drysuit layer','water is '+fT(wt)+' — cold-shock risk')}
+  if(setting==='wading'){if(wt<18)add('Bottom','Breathable waders + wading belt','water '+fT(wt));else add('Bottom','Wet-wade in quick-dry pants','water '+fT(wt));add('Feet','Wading boots (felt or rubber studded)','');add('Extras','Wading staff','')}
+  if(setting==='shore')add('Feet',rain>=40||fl<10?'Waterproof boots':'Grippy hiking shoes or boots','rocks and wet banks');
+  if(fl<5)add('Feet','Wool socks (+ spare pair)','');
+  if(dark)add('Extras','Headlamp with red mode','you\'ll be out in the dark');
+  if(uv>=6||fh>=27)add('Hands','Sun gloves','');
+  return{g,fl,fh,wmax,gmax,rain,uv,storm,wt}}
+const BASE=['Fishing license','Rods & reels','Tackle box','Pliers & line cutters','Landing net','Measuring tape / scale','Water & snacks','First-aid kit','Phone charged + power bank','Cooler & ice','Local regulations checked'];
+function rPrep(){const el=$('#prepBody'),a=act();if(!a)return needSpot(el);if(!B)return;
+  const P=S.prep,[hh,mm]=P.start.split(':').map(Number),st=dayStart(P.day)+(hh*60+mm)*6e4,en=st+P.dur*H,rs=B.rows.filter(r=>r.t+H>st&&r.t<en);
+  const opts=Array.from({length:8},(_,i)=>`<option value="${i}"${i===P.day?' selected':''}>${dayName(i)} ${dayShort(i).split(' ')[1]}</option>`).join('');
+  const o=rs.length?outfit(rs,P.set,B.d):null,s=SP[S.species]||SP.any;
+  const avg=rs.length?Math.round(rs.reduce((x,r)=>x+r.sc,0)/rs.length):0,W=windows(rs)[0];
+  const tackle=[...s.lures,o&&o.rain>=40?'Extra leaders (rain = more snags & stained water)':null,B.d.CL[rs[0]?.i]>70?'Bright & dark colours for low light':'Natural colours for clear sun'].filter(Boolean);
+  const list=BASE.concat(P.set==='boat'||P.set==='kayak'?['Anchor / stake-out pole','Bilge & drain plug check']:[]);
+  const ck=S.checks;
+  el.innerHTML=`<div class="card"><h2>Trip prep</h2><div class="two"><div><label class="f" for="pDay">Day</label><select id="pDay" class="t">${opts}</select></div><div><label class="f" for="pSt">Start</label><input id="pSt" type="time" class="t" value="${P.start}"></div><div><label class="f" for="pDur">Hours out</label><select id="pDur" class="t">${[2,3,4,5,6,8,10,12].map(h=>`<option${h===P.dur?' selected':''}>${h}</option>`).join('')}</select></div><div><label class="f" for="pSet">Fishing from</label><select id="pSet" class="t">${[['shore','Shore / bank'],['boat','Boat'],['kayak','Kayak'],['wading','Wading']].map(([v,n])=>`<option value="${v}"${v===P.set?' selected':''}>${n}</option>`).join('')}</select></div></div></div>
+  ${!o?'<div class="card">No forecast for that window.</div>':`${o.storm?'<div class="warn">Thunderstorms forecast during this trip. Consider moving it.</div>':''}
+  <div class="card"><h2>${esc(a.name)} · ${dayName(P.day)} ${fTime(st)}–${fTime(en)}</h2><div class="grid">
+   <div class="tile"><div class="k">Trip bite score</div><div class="v t-${lvl(avg)}">${avg} ${lvlName(avg)}</div><div class="s">${W?'peak '+fTime(W.a)+'–'+fTime(W.b):''}</div></div>
+   <div class="tile"><div class="k">Feels like</div><div class="v">${fT(o.fl)} – ${fT(o.fh)}</div></div>
+   <div class="tile"><div class="k">Wind</div><div class="v">to ${fW(o.wmax)}</div><div class="s">gusts ${fW(o.gmax)}</div></div>
+   <div class="tile"><div class="k">Rain chance</div><div class="v">${o.rain}%</div><div class="s">UV max ${Math.round(o.uv)}</div></div></div></div>
+  <div class="card outfit"><h2>What to wear</h2>${Object.entries(o.g).filter(([,v])=>v.length).map(([k,v])=>`<h3>${k}</h3>${v.map(([n,w])=>`<div class="it"><b>${esc(n)}</b><span class="mute small">${esc(w)}</span></div>`).join('')}`).join('')}</div>
+  <div class="card"><h2>Tackle for ${esc(s.n.toLowerCase())}</h2><ul class="tips">${tackle.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Checklist</h2><button class="btn alt" id="ckR">Reset</button></div>${(o?Object.values(o.g).flat().map(x=>x[0]):[]).concat(list).map(n=>`<label class="chk${ck[n]?' done':''}"><input type="checkbox" data-n="${esc(n)}"${ck[n]?' checked':''}><span>${esc(n)}</span></label>`).join('')}
+  <div class="row" style="margin-top:10px"><button class="btn" id="cpy">Copy packing list</button></div></div>`;
+  const upd=()=>{S.prep={day:+$('#pDay').value,start:$('#pSt').value||'06:00',dur:+$('#pDur').value,set:$('#pSet').value};save();rPrep()};
+  for(const id of['#pDay','#pSt','#pDur','#pSet'])$(id).onchange=upd;
+  for(const c of el.querySelectorAll('[data-n]'))c.onchange=()=>{S.checks[c.dataset.n]=c.checked;save();c.parentElement.classList.toggle('done',c.checked)};
+  $('#ckR').onclick=()=>{S.checks={};save();rPrep()};
+  $('#cpy').onclick=async()=>{const txt=`${a.name} — ${dayName(P.day)} ${fTime(st)}-${fTime(en)}\n`+[...el.querySelectorAll('[data-n]')].map(c=>(c.checked?'[x] ':'[ ] ')+c.dataset.n).join('\n');try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(x){toast('Copy not allowed here')}}}
+
+/* ---------- Log view ---------- */
+function rLog(){const el=$('#logBody'),c=S.catches;
+  const nowL=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16);
+  const by=(f)=>{const m={};for(const x of c){const k=f(x);if(k)m[k]=(m[k]||0)+1}return Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,4)};
+  const hrs=by(x=>x.hr!=null?(us()?((x.hr%12||12)+(x.hr<12?'am':'pm')):x.hr+':00'):null),baits=by(x=>x.bait&&x.bait.toLowerCase()),pr=by(x=>x.snap&&x.snap.pt),tides=by(x=>x.snap&&x.snap.stage);
+  const avg=c.filter(x=>x.snap).length?Math.round(c.filter(x=>x.snap).reduce((s,x)=>s+x.snap.sc,0)/c.filter(x=>x.snap).length):null;
+  const ins=(t,a)=>a.length?`<div class="tile"><div class="k">${t}</div>${a.map(([k,v])=>`<div><b>${esc(k)}</b> <span class="mute">× ${v}</span></div>`).join('')}</div>`:'';
+  el.innerHTML=`<div class="card"><h2>Log a catch</h2><form id="cf"><div class="two"><div><label class="f" for="cSp">Species</label><select id="cSp" class="t">${Object.entries(SP).filter(([k])=>k!=='any').map(([k,v])=>`<option value="${k}"${k===S.species?' selected':''}>${esc(v.n)}</option>`).join('')}<option value="other">Other</option></select></div><div><label class="f" for="cT">When</label><input id="cT" type="datetime-local" class="t" value="${nowL}"></div><div><label class="f" for="cSz">Size</label><input id="cSz" class="t" placeholder="${us()?'e.g. 18 in, 3.2 lb':'e.g. 45 cm, 1.5 kg'}"></div><div><label class="f" for="cB">Bait / lure</label><input id="cB" class="t" placeholder="e.g. green pumpkin worm"></div></div><label class="f" for="cN">Notes</label><input id="cN" class="t" placeholder="depth, structure, retrieve…"><div class="row" style="margin-top:12px"><button class="btn acc">Save catch</button><span class="small mute">Conditions are recorded automatically.</span></div></form></div>
+  <div class="card"><h2>What's working for you</h2>${c.length?`<div class="grid">${avg!=null?`<div class="tile"><div class="k">Avg bite score at catch</div><div class="v">${avg}</div></div>`:''}${ins('Best hours',hrs)}${ins('Top baits',baits)}${ins('Pressure',pr)}${ins('Tide',tides)}</div><p class="small mute" style="margin:8px 0 0">${c.length>=5?'Your catch hours now feed into the bite score.':'Log '+(5-c.length)+' more catch'+(5-c.length>1?'es':'')+' and the bite score starts learning your best hours.'}</p>`:'<p class="mute">No catches yet. Every catch you log saves the score, pressure, wind, moon and tide — over time this shows what really works on your water.</p>'}</div>
+  <div class="card"><h2>Catches (${c.length})</h2>${c.slice().reverse().map(x=>`<div class="spot"><div class="grow"><div class="nm">${esc(SP[x.sp]?.n||'Other')}${x.size?' · '+esc(x.size):''}</div><div class="small mute">${new Date(x.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${esc(x.spot||'')}${x.bait?' · '+esc(x.bait):''}</div>${x.snap?`<div class="small mute">Score ${x.snap.sc} · ${esc(x.snap.pt)} · wind ${fW(x.snap.w)} · ${esc(x.snap.moon)}${x.snap.stage?' · '+esc(x.snap.stage):''}</div>`:''}${x.notes?`<div class="small">${esc(x.notes)}</div>`:''}</div><button class="ib" data-x="${x.id}" aria-label="Delete catch"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/></svg></button></div>`).join('')||'<p class="mute">Nothing logged.</p>'}</div>
+  <div class="card"><h2>Backup</h2><p class="small mute">Your spots and catches live only on this phone. Save a backup now and then.</p><div class="row"><button class="btn alt" id="exp">Save backup file</button><label class="btn alt" style="display:inline-flex;align-items:center">Restore backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div></div>`;
+  $('#cf').onsubmit=ev=>{ev.preventDefault();const t=new Date($('#cT').value).getTime()||Date.now(),a=act();let snap=null;
+    if(B){const r=B.rows.find(r=>t>=r.t&&t<r.t+H);if(r){const k=B.skies.find(s=>t>=s.ds&&t<s.ds+DAY);snap={sc:r.sc,pt:r.post?'Post-front':r.dp>.6?'Rising':r.dp<-.6?'Falling':'Steady',w:B.d.W[r.i],moon:k?phaseName(k.phase):'',stage:r.stage||''}}}
+    const hr=new Date(t).getHours();
+    S.catches.push({id:'c'+Date.now().toString(36),t,hr,sp:$('#cSp').value,size:$('#cSz').value.trim(),bait:$('#cB').value.trim(),notes:$('#cN').value.trim(),spot:a?a.name:'',snap});save();toast('Catch logged');if(B&&a)B=build(a,cache[a.id]);rLog()};
+  for(const b of el.querySelectorAll('[data-x]'))b.onclick=()=>{S.catches=S.catches.filter(x=>x.id!==b.dataset.x);save();rLog()};
+  $('#exp').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='8-ball-fishing-backup.json';document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)};
+  $('#imp').onchange=async ev=>{try{const j=JSON.parse(await ev.target.files[0].text());if(!Array.isArray(j.spots))throw 0;Object.assign(S,j);save();fillSelects();toast('Backup restored');refresh()}catch(x){toast('That file is not an 8 Ball Fishing backup')}}}
+
+/* ---------- settings & wiring ---------- */
+$('#setBtn').onclick=()=>{for(const r of document.querySelectorAll('[name=un]'))r.checked=r.value===S.units;const a=act(),v=a?S.water[a.id]:null;$('#wUnit').textContent=us()?'°F':'°C';$('#wOver').value=v==null?'':us()?Math.round((v*9/5+32)*10)/10:v;$('#wOver').disabled=!a;$('#setDlg').showModal()};
+$('#setDlg').addEventListener('close',()=>{S.units=document.querySelector('[name=un]:checked')?.value||S.units;const a=act(),v=$('#wOver').value;if(a){if(v==='')delete S.water[a.id];else S.water[a.id]=us()?(+v-32)*5/9:+v}save();const c=a&&cache[a.id];if(c)B=build(a,c);render()});
+$('#clrCache').onclick=()=>{cache={};LS.set('bw.cache',cache);$('#setDlg').close();refresh(true)};
+$('#spSel').onchange=()=>{S.species=$('#spSel').value;save();const a=act();if(a&&cache[a.id])B=build(a,cache[a.id]);render()};
+$('#spotSel').onchange=()=>{S.active=$('#spotSel').value;S.day=0;selHr=null;save();refresh()};
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>show(b.dataset.v);
+window.addEventListener('load',()=>{if(view==='spots')initMap()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+if(S.day>7)S.day=0;
+fillSelects();refresh();
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+window.__bw={S,build,skyDay,load};
+}
+</script>
+</body>
+</html>
